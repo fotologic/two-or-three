@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>PhotoPedagogy Two or Three</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600&family=Nunito:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ui:'Quicksand',system-ui,sans-serif;
+    --body:'Nunito',Georgia,serif;
+    --pink:#CB216E;
+    --warm:#FFF6F3;
+    --paper:#ffffff;
+    --line:#e7e0d8;
+    --ink:#2b2723;
+    --muted:#8a827a;
+    --gap:28px;
+    --mat:18px;
+    --card-h:clamp(180px,44vh,520px);
+    --flip:.55s cubic-bezier(.2,.7,.2,1);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;font-family:var(--body);color:var(--ink);
+    background:var(--warm);overflow:hidden;
+    -webkit-tap-highlight-color:transparent;
+    user-select:none;-webkit-user-select:none;
+  }
+  body[data-mode="3"]{--card-h:clamp(140px,34vh,420px)}
+
+  /* ---- the wall ---- */
+  #stage{
+    position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    transition:background .5s ease;padding:12vh 4vw;
+    background:var(--wall,#c9c5be);
+  }
+  body[data-ground="white"] #stage{--wall:#f4f2ee}
+  body[data-ground="blue"]  #stage{--wall:#d2dde5}
+  body[data-ground="black"] #stage{--wall:#16130f}
+
+  #field{
+    display:flex;align-items:center;justify-content:center;gap:var(--gap);
+    transform-origin:center center;
+  }
+
+  /* ---- a mounted print / card ---- */
+  .card{
+    position:relative;height:var(--card-h);aspect-ratio:var(--ar,.75);
+    perspective:1400px;cursor:pointer;flex:0 0 auto;
+  }
+  .card::after,.card::before{
+    content:"";position:absolute;inset:0;border-radius:2px;
+    background:var(--paper);z-index:-1;transition:opacity .35s ease;
+  }
+  .card::before{transform:translate(5px,6px) rotate(1.1deg);opacity:.5}
+  .card::after{transform:translate(2px,3px) rotate(-.6deg);opacity:.75}
+  body[data-ground="black"] .card::after,
+  body[data-ground="black"] .card::before{background:#3a352e}
+  .card.flipped::after,.card.flipped::before{opacity:0}
+  .card.gone::after,.card.gone::before{display:none}
+
+  .inner{
+    position:relative;width:100%;height:100%;
+    transform-style:preserve-3d;transition:transform var(--flip);
+  }
+  .card.flipped .inner{transform:rotateY(180deg)}
+  .face{
+    position:absolute;inset:0;backface-visibility:hidden;
+    -webkit-backface-visibility:hidden;border-radius:2px;overflow:hidden;
+  }
+  /* face down: the card back */
+  .back{
+    background:var(--paper);border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 2px 8px rgba(40,38,34,.12);
+  }
+  .back .mark{
+    width:26px;height:26px;border-radius:50%;
+    border:1.5px solid var(--pink);opacity:.55;
+  }
+  .card:focus-visible .back{outline:2px solid var(--pink);outline-offset:3px}
+  /* face up: mat + photograph */
+  .photo{
+    transform:rotateY(180deg);background:var(--matcol,#fff);
+    padding:var(--mat);box-shadow:0 6px 22px rgba(40,38,34,.22);
+  }
+  body[data-mat="black"] .photo{--matcol:#141210}
+  body[data-mat="white"] .photo{--matcol:#ffffff}
+  body[data-mat="none"]  .photo{--matcol:transparent;padding:0}
+  .photo img{width:100%;height:100%;object-fit:contain;display:block}
+
+  /* ---- header ---- */
+  header{
+    position:fixed;top:0;left:0;right:0;z-index:40;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 20px;font-family:var(--ui);pointer-events:none;
+  }
+  header > *{pointer-events:auto}
+  .wordmark{font-weight:500;letter-spacing:.14em;font-size:12px;color:var(--muted);text-transform:uppercase}
+  .wordmark b{color:var(--ink);font-weight:600}
+  body[data-ground="black"] .wordmark b{color:#f4f2ee}
+  .modes{display:flex;gap:2px;background:rgba(255,255,255,.7);backdrop-filter:blur(6px);
+    border:1px solid var(--line);border-radius:999px;padding:3px}
+  .modes button{
+    font-family:var(--ui);font-size:12px;font-weight:500;border:0;background:none;
+    color:var(--muted);padding:6px 14px;border-radius:999px;cursor:pointer}
+  .modes button[aria-pressed="true"]{background:var(--pink);color:#fff}
+  .modes button:disabled{opacity:.35;cursor:not-allowed}
+  .iconbtn{
+    font-family:var(--ui);font-size:13px;width:30px;height:30px;border-radius:50%;
+    border:1px solid var(--line);background:rgba(255,255,255,.7);backdrop-filter:blur(6px);
+    color:var(--muted);cursor:pointer}
+
+  /* ---- prompt over the wall ---- */
+  #hint{
+    position:fixed;left:50%;transform:translateX(-50%);
+    top:calc(env(safe-area-inset-top,0) + 58px);
+    font-family:var(--ui);font-size:13px;font-weight:500;letter-spacing:.02em;white-space:nowrap;
+    color:var(--ink);background:rgba(251,250,248,.92);backdrop-filter:blur(6px);
+    border:1px solid var(--line);border-radius:999px;padding:7px 16px;
+    box-shadow:0 3px 14px rgba(40,38,34,.14);
+    z-index:39;pointer-events:none;transition:opacity .3s ease}
+
+  /* ---- control pill ---- */
+  #controls{
+    position:fixed;bottom:calc(env(safe-area-inset-bottom,0) + 20px);left:50%;
+    transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:14px;
+    background:rgba(251,250,248,.9);backdrop-filter:blur(10px);
+    border:1px solid var(--line);border-radius:18px;padding:10px 16px;
+    box-shadow:0 6px 26px rgba(40,38,34,.14);font-family:var(--ui);
+    max-width:94vw;flex-wrap:wrap;justify-content:center;
+  }
+  #controls.hidden{display:none}
+  .grp{display:flex;align-items:center;gap:8px}
+  .grp + .grp{border-left:1px solid var(--line);padding-left:14px}
+  .lbl{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .sw{width:20px;height:20px;border-radius:50%;border:1px solid rgba(0,0,0,.18);cursor:pointer;padding:0}
+  .sw[aria-pressed="true"]{outline:2px solid var(--pink);outline-offset:2px}
+  .sw.white{background:#f4f2ee}.sw.blue{background:#d2dde5}.sw.black{background:#16130f}
+  .sw.matw{background:#fff}.sw.matb{background:#141210}.sw.matn{background:repeating-linear-gradient(45deg,#eee,#eee 3px,#fff 3px,#fff 6px)}
+  input[type=range]{width:92px;accent-color:var(--pink);cursor:pointer}
+  .txtbtn{
+    font-family:var(--ui);font-size:12.5px;font-weight:500;border:1px solid var(--line);
+    background:#fff;color:var(--ink);padding:8px 14px;border-radius:10px;cursor:pointer}
+  .txtbtn:hover{border-color:var(--pink)}
+  .txtbtn.keep{background:var(--pink);color:#fff;border-color:var(--pink)}
+  .txtbtn:disabled{opacity:.4;cursor:not-allowed}
+  #controls.locked .needs-pair{opacity:.4;pointer-events:none}
+
+  /* ---- kept: toggle + gallery drawer ---- */
+  .kept-toggle{
+    position:fixed;left:14px;bottom:16px;z-index:47;font-family:var(--ui);font-size:12.5px;font-weight:500;
+    background:rgba(251,250,248,.9);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;
+    padding:8px 14px;box-shadow:0 3px 14px rgba(40,38,34,.14);cursor:pointer;color:var(--ink)}
+  .kept-toggle:hover{border-color:var(--pink)}
+  .kept-toggle[hidden]{display:none}
+  .kept-scrim{position:fixed;inset:0;z-index:69;background:rgba(24,22,19,.28)}
+  .kept-scrim[hidden]{display:none}
+  .kept-drawer{
+    position:fixed;top:0;right:0;height:100%;width:min(360px,90vw);z-index:70;background:var(--warm);
+    transform:translateX(100%);transition:transform .35s cubic-bezier(.3,.7,.2,1);display:flex;flex-direction:column}
+  .kept-drawer.on{transform:translateX(0);box-shadow:-8px 0 40px rgba(40,38,34,.18)}
+  .kept-head{display:flex;align-items:center;justify-content:space-between;padding:20px 20px 12px;border-bottom:1px solid var(--line)}
+  .kept-title{font-family:var(--ui);font-weight:600;font-size:15px;letter-spacing:.02em}
+  .kept-close{border:0;background:none;font-size:24px;line-height:1;color:var(--muted);cursor:pointer}
+  .kept-grid{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+  .kept-empty{color:var(--muted);font-size:13px;text-align:center;padding:30px 10px}
+  .kept-cell{position:relative;border-radius:4px;box-shadow:0 2px 10px rgba(40,38,34,.14)}
+  .kept-view{display:flex;align-items:center;justify-content:center;gap:6px;min-height:96px;padding:12px;border-radius:4px;cursor:pointer}
+  .kept-view.tg-white{background:#f4f2ee}.kept-view.tg-blue{background:#d2dde5}.kept-view.tg-black{background:#16130f}
+  .kept-view img{max-height:76px;max-width:31%;width:auto;height:auto;display:block;border-radius:1px}
+  .kept-view:hover{outline:2px solid var(--pink);outline-offset:-2px}
+  .kept-remove{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:0;
+    background:rgba(251,250,248,.94);color:var(--ink);font-size:15px;line-height:1;cursor:pointer;
+    box-shadow:0 1px 5px rgba(0,0,0,.2)}
+  .kept-remove:hover{color:var(--pink)}
+
+  /* ---- overlays ---- */
+  .overlay{
+    position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+    background:rgba(24,22,19,.5);backdrop-filter:blur(4px);padding:24px}
+  .overlay.hidden{display:none}
+  .panel{
+    background:var(--warm);border-radius:8px;max-width:440px;width:100%;
+    padding:34px 32px;box-shadow:0 20px 60px rgba(0,0,0,.3);position:relative}
+  .panel h1{font-family:var(--ui);font-weight:600;font-size:20px;margin:0 0 4px;letter-spacing:.01em}
+  .panel .eyebrow{font-family:var(--ui);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--pink);margin-bottom:14px}
+  .panel p{font-size:15px;line-height:1.6;color:#4a443d;margin:0 0 14px}
+  .panel .row{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+  .panel .primary{background:var(--pink);color:#fff;border:0;font-family:var(--ui);font-weight:500;
+    font-size:14px;padding:11px 18px;border-radius:10px;cursor:pointer}
+  .panel .ghost{background:none;border:1px solid var(--line);color:var(--ink);font-family:var(--ui);
+    font-weight:500;font-size:14px;padding:11px 18px;border-radius:10px;cursor:pointer}
+  .panel .close{position:absolute;top:14px;right:16px;border:0;background:none;font-size:22px;color:var(--muted);cursor:pointer;line-height:1}
+  .panel .note{font-size:12.5px;color:var(--muted);margin-top:30px}
+  .panel .err{font-size:13px;line-height:1.5;color:var(--pink);margin-top:12px;font-weight:600}
+
+  @media (prefers-reduced-motion: reduce){
+    .inner{transition:none}
+    #stage{transition:none}
+  }
+  @media (max-width:640px){
+    header{padding:12px 14px}
+    .grp + .grp{padding-left:10px}
+  }
+</style>
+</head>
+<body data-mode="2" data-ground="blue" data-mat="white">
+
+<header>
+  <div class="wordmark"><b>Two</b> or <b>Three</b></div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <div class="modes" role="group" aria-label="Number of pictures">
+      <button id="m2" aria-pressed="true">Diptych</button>
+      <button id="m3" aria-pressed="false">Triptych</button>
+    </div>
+    <button class="iconbtn" id="aboutBtn" title="About" aria-label="About">i</button>
+  </div>
+</header>
+
+<div id="stage"><div id="field" aria-live="polite"></div></div>
+
+<div id="hint">Turn the cards</div>
+
+<button class="kept-toggle" id="keptToggle" hidden>Kept</button>
+<div class="kept-scrim" id="keptScrim" hidden></div>
+<aside class="kept-drawer" id="keptDrawer" aria-label="Kept compositions">
+  <div class="kept-head">
+    <span class="kept-title">Kept</span>
+    <button class="kept-close" id="keptClose" aria-label="Close">&times;</button>
+  </div>
+  <div class="kept-grid" id="keptGrid"></div>
+</aside>
+
+<div id="controls" class="locked">
+  <div class="grp">
+    <button class="txtbtn needs-pair" id="swapBtn">Swap</button>
+  </div>
+  <div class="grp">
+    <span class="lbl">Wall</span>
+    <button class="sw white" data-ground="white" aria-label="White wall"></button>
+    <button class="sw blue"  data-ground="blue"  aria-pressed="true" aria-label="Pale blue wall"></button>
+    <button class="sw black" data-ground="black" aria-label="Black wall"></button>
+  </div>
+  <div class="grp">
+    <span class="lbl">Mat</span>
+    <button class="sw matw" data-mat="white" aria-pressed="true" aria-label="White mat"></button>
+    <button class="sw matb" data-mat="black" aria-label="Black mat"></button>
+    <button class="sw matn" data-mat="none"  aria-label="No mat"></button>
+    <input type="range" id="matRange" min="0" max="44" value="18" aria-label="Mat width">
+  </div>
+  <div class="grp">
+    <span class="lbl">Gap</span>
+    <input type="range" id="gapRange" min="0" max="140" value="28" aria-label="Gap between prints">
+  </div>
+  <div class="grp">
+    <button class="txtbtn needs-pair" id="downloadBtn">Download</button>
+    <button class="txtbtn" id="newSetBtn">New set</button>
+    <button class="txtbtn needs-pair" id="dealBtn">Deal again</button>
+    <button class="txtbtn keep needs-pair" id="keepBtn">Keep</button>
+  </div>
+</div>
+
+<!-- empty state -->
+<div class="overlay" id="startOverlay">
+  <div class="panel">
+    <div class="eyebrow">PhotoPedagogy</div>
+    <h1>Two or Three</h1>
+    <p>Choose a set of images, dealt face down into two or three piles. Turn them over to see what chance reveals.</p>
+    <p>Two or three images, that's all. Slow down. Look for relationships. Make small adjustments. Take a second look.</p>
+    <div class="row">
+      <button class="primary" id="chooseBtn">Choose images</button>
+    </div>
+    <p class="note">Two or more, up to thirty. Your images stay on your device. Nothing is uploaded anywhere.</p>
+    <p class="err" id="startErr" hidden></p>
+    <input type="file" id="fileInput" accept="image/*" multiple hidden>
+  </div>
+</div>
+
+<!-- about -->
+<div class="overlay hidden" id="aboutOverlay">
+  <div class="panel">
+    <button class="close" id="aboutClose" aria-label="Close">&times;</button>
+    <div class="eyebrow">About</div>
+    <h1>Two or Three</h1>
+    <p>Two or three piles of pictures sit on the table, randomly dealt. Turn them over to see what chance delivers. Swap them. Change the wall colour. Give them a mat. Narrow or wide. Black or white. Adjust the space between the pictures. Small changes make all the difference.</p>
+    <p>Two or three images together (a diptych or triptych) is an arrangement with a long history. You may want to find out more. It's a relationship that generates harmony and/or friction. There can be agreement or conflict. Sometimes confusion. Allow the images to talk to one another. Can you make out what they're saying?</p>
+    <p>Pay close attention. Take your time. Resist another deal until you've looked and listened.</p>
+    <p>You can keep two or three for later. Click to reopen. You can download them for reference.</p>
+    <div class="row">
+      <button class="ghost" id="resetBtn">New set of images</button>
+    </div>
+    <input type="file" id="fileInput2" accept="image/*" multiple hidden>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+  var S = {
+    pool: [],        // {id, src, ar}
+    mode: 2,
+    piles: [],       // array of arrays (top = last element)
+    current: [],     // length mode, image obj or null
+    cards: [],       // DOM refs for this round
+    ground: 'blue',
+    mat: 'white',
+    kept: [],
+    editing: null,
+    matW: 18,
+    gap: 28,
+    locked: true
+  };
+
+  var $ = function(s){ return document.querySelector(s); };
+  var stage=$('#stage'), field=$('#field'), controls=$('#controls'),
+      hint=$('#hint');
+
+  // ---------- utilities ----------
+  function shuffle(a){                       // Fisher-Yates
+    for(var i=a.length-1;i>0;i--){
+      var j=Math.floor(Math.random()*(i+1));
+      var t=a[i];a[i]=a[j];a[j]=t;
+    }
+    return a;
+  }
+  function partition(arr,n){
+    var out=[],i;for(i=0;i<n;i++)out.push([]);
+    for(i=0;i<arr.length;i++)out[i%n].push(arr[i]);
+    return out;
+  }
+
+  // ---------- piles ----------
+  function buildPiles(){
+    S.piles = partition(shuffle(S.pool.slice()), S.mode);
+  }
+  function pilesReady(){
+    if(S.piles.length!==S.mode) return false;
+    for(var i=0;i<S.mode;i++) if(S.piles[i].length===0) return false;
+    return true;
+  }
+  function ensurePiles(){ if(!pilesReady()) buildPiles(); }
+
+  // ---------- a round ----------
+  function buildCard(ar){
+    var card = document.createElement('div');
+    card.className='card';
+    card.tabIndex=0;
+    card.setAttribute('role','button');
+    card.style.setProperty('--ar', ar || 0.75);
+    card.innerHTML =
+      '<div class="inner">'+
+        '<div class="face back"><span class="mark"></span></div>'+
+        '<div class="face photo"><img alt="photograph"></div>'+
+      '</div>';
+    return card;
+  }
+
+  function newRound(){
+    S.editing = null;
+    ensurePiles();
+    S.current = new Array(S.mode).fill(null);
+    S.cards = [];
+    field.innerHTML='';
+    for(var i=0;i<S.mode;i++){
+      var top = S.piles[i][S.piles[i].length-1];
+      var card = buildCard(top ? top.ar : 0.75);
+      card.setAttribute('aria-label','Turn card');
+      (function(idx,el){
+        el.addEventListener('click', function(){ reveal(idx); });
+        el.addEventListener('keydown', function(e){
+          if(e.key==='Enter'||e.key===' '){ e.preventDefault(); reveal(idx); }
+        });
+      })(i,card);
+      field.appendChild(card);
+      S.cards.push(card);
+    }
+    lock(true);
+    setHint('Click to reveal');
+    updateSwapLabel();
+    fit();
+  }
+
+  // reopen a kept composition as a live, editable arrangement
+  function openComposition(comp){
+    S.mode = comp.imgs.length;
+    document.body.setAttribute('data-mode', S.mode);
+    $('#m2').setAttribute('aria-pressed', S.mode===2);
+    $('#m3').setAttribute('aria-pressed', S.mode===3);
+    setGround(comp.ground); setMat(comp.mat);
+    S.matW = comp.matW;
+    document.documentElement.style.setProperty('--mat', S.matW+'px');
+    $('#matRange').value = S.matW;
+    S.gap = comp.gap;
+    document.documentElement.style.setProperty('--gap', S.gap+'px');
+    $('#gapRange').value = S.gap;
+
+    S.current = comp.imgs.slice();
+    S.cards = [];
+    field.innerHTML='';
+    S.current.forEach(function(img){
+      var card = buildCard(img.ar);
+      card.setAttribute('aria-label','Kept photograph');
+      card.querySelector('.photo img').src = img.src;
+      card.classList.add('flipped');
+      field.appendChild(card);
+      S.cards.push(card);
+    });
+    S.editing = comp;
+    lock(false);
+    flashHint('Reopened');
+    updateSwapLabel();
+    $('#aboutOverlay').classList.add('hidden');
+    fit();
+  }
+
+  function reveal(i){
+    if(S.current[i]) return;               // already up
+    if(S.piles[i].length===0) return;
+    var img = S.piles[i].pop();
+    S.current[i]=img;
+    var card=S.cards[i];
+    card.querySelector('.photo img').src = img.src;
+    card.classList.add('flipped');
+    setHint('');
+    if(S.current.every(Boolean)) onComplete();
+  }
+
+  function onComplete(){
+    lock(false);
+    fit();
+  }
+
+  function clearField(cb){
+    // flip everything back, then start a fresh round
+    S.cards.forEach(function(c){ c.classList.remove('flipped'); c.classList.add('gone'); });
+    var wait = prefersReduced() ? 0 : 260;
+    setTimeout(function(){ newRound(); if(cb)cb(); }, wait);
+  }
+
+  // ---------- decisions ----------
+  function snapshot(){
+    return {
+      imgs: S.current.slice(),
+      ground: S.ground, mat: S.mat, matW: S.matW, gap: S.gap
+    };
+  }
+  function keep(){
+    if(S.locked) return;
+    if(S.editing){                     // reopened: update the held one in place
+      var idx = S.kept.indexOf(S.editing);
+      var updated = snapshot();
+      if(idx>-1) S.kept[idx] = updated;
+      S.editing = updated;
+      renderKept();
+      flashHint('Updated');
+    } else {
+      S.kept.push(snapshot());
+      renderKept();
+      clearField();
+    }
+  }
+  function dealAgain(){
+    if(S.locked) return;
+    clearField();
+  }
+  function swap(){
+    if(S.locked) return;
+    // rotate by one so every card moves; for a diptych this is a straight swap,
+    // for a triptych each image takes a turn in the middle
+    S.current.push(S.current.shift());
+    S.cards.push(S.cards.shift());
+    field.innerHTML='';
+    S.cards.forEach(function(c){ field.appendChild(c); });
+    fit();
+  }
+  function updateSwapLabel(){
+    var b=$('#swapBtn'); if(b) b.textContent = 'Swap';
+  }
+  function flashHint(msg){
+    setHint(msg); setTimeout(function(){ if(!S.locked) setHint(''); }, 1100);
+  }
+
+  // ---------- kept: the distillate, held in a gallery drawer ----------
+  function renderKept(){
+    var n=S.kept.length;
+    var tog=$('#keptToggle');
+    tog.textContent = 'Kept · '+n;
+    tog.hidden = n===0;
+    if(n===0) closeKept();
+
+    var grid=$('#keptGrid'); grid.innerHTML='';
+    if(n===0){
+      var e=document.createElement('div'); e.className='kept-empty';
+      e.textContent='Nothing kept yet.'; grid.appendChild(e); return;
+    }
+    S.kept.forEach(function(comp){
+      var cell=document.createElement('div'); cell.className='kept-cell';
+      var view=document.createElement('div'); view.className='kept-view tg-'+comp.ground;
+      view.style.gap = Math.max(2, Math.round(comp.gap/6))+'px';
+      view.tabIndex=0; view.setAttribute('role','button'); view.setAttribute('aria-label','Reopen this composition');
+      comp.imgs.forEach(function(im){ var el=document.createElement('img'); el.src=im.src; el.alt=''; view.appendChild(el); });
+      view.addEventListener('click', function(){ openComposition(comp); closeKept(); });
+      view.addEventListener('keydown', function(ev){
+        if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); openComposition(comp); closeKept(); }
+      });
+      var rm=document.createElement('button'); rm.className='kept-remove'; rm.setAttribute('aria-label','Remove'); rm.textContent='\u00d7';
+      rm.addEventListener('click', function(ev){ ev.stopPropagation(); removeKept(comp); });
+      cell.appendChild(view); cell.appendChild(rm);
+      grid.appendChild(cell);
+    });
+  }
+  function removeKept(comp){
+    var i=S.kept.indexOf(comp); if(i>-1) S.kept.splice(i,1);
+    if(S.editing===comp) S.editing=null;
+    renderKept();
+  }
+  function openKept(){ if(!S.kept.length) return; $('#keptDrawer').classList.add('on'); $('#keptScrim').hidden=false; }
+  function closeKept(){ $('#keptDrawer').classList.remove('on'); $('#keptScrim').hidden=true; }
+
+  // ---------- export: draw the wall to a clean PNG ----------
+  var WALL = {white:'#f4f2ee', blue:'#d2dde5', black:'#16130f'};
+  var MATC = {white:'#ffffff', black:'#141210', none:null};
+
+  function exportPNG(){
+    if(S.locked || !S.current.every(Boolean)) return;
+    var EH = 1100;                                   // print height in the exported file
+    var cardHpx = S.cards[0] ? S.cards[0].offsetHeight : 400;
+    var scale = EH / cardHpx;
+    var mat = Math.round(S.matW * scale) * (S.mat==='none'?0:1);
+    var gap = Math.round(S.gap * scale);
+    var margin = Math.round(EH * 0.13);
+
+    var widths = S.current.map(function(im){ return Math.round(EH * im.ar); });
+    var totalW = widths.reduce(function(a,b){return a+b;},0) + gap*(S.current.length-1);
+    var W = totalW + margin*2, H = EH + margin*2;
+
+    var cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+    var ctx=cv.getContext('2d');
+    ctx.fillStyle = WALL[S.ground] || '#d2dde5';
+    ctx.fillRect(0,0,W,H);
+
+    var loaded=[], done=0, order=S.current.slice();
+    order.forEach(function(im,i){
+      var img=new Image();
+      img.onload=function(){ loaded[i]=img; if(++done===order.length) paint(); };
+      img.onerror=function(){ loaded[i]=null; if(++done===order.length) paint(); };
+      img.src=im.src;
+    });
+
+    function paint(){
+      var x=margin;
+      for(var i=0;i<order.length;i++){
+        var pw=widths[i], ph=EH;
+        if(S.mat!=='none' && MATC[S.mat]){          // draw the mount
+          ctx.fillStyle=MATC[S.mat];
+          ctx.fillRect(x, margin, pw, ph);
+        }
+        var img=loaded[i];
+        if(img){                                    // contain-fit inside the mat
+          var iw=pw-2*mat, ih=ph-2*mat;
+          var s=Math.min(iw/img.naturalWidth, ih/img.naturalHeight);
+          var dw=img.naturalWidth*s, dh=img.naturalHeight*s;
+          ctx.drawImage(img, x+mat+(iw-dw)/2, margin+mat+(ih-dh)/2, dw, dh);
+        }
+        x += pw + gap;
+      }
+      var a=document.createElement('a');
+      a.download = (order.length===3?'triptych':'diptych')+'.png';
+      a.href = cv.toDataURL('image/png');
+      a.click();
+    }
+  }
+
+  // ---------- chrome helpers ----------
+  function lock(v){
+    S.locked=v;
+    controls.classList.toggle('locked', v);
+    $('#keepBtn').disabled=v; $('#dealBtn').disabled=v; $('#swapBtn').disabled=v;
+    $('#downloadBtn').disabled=v;
+  }
+  function setHint(txt){
+    hint.textContent=txt||''; hint.style.opacity = txt ? '1' : '0';
+  }
+  function prefersReduced(){
+    return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  // scale the field so it always fits the wall, no cropping, no scrollbars
+  function fit(){
+    field.style.transform='scale(1)';
+    requestAnimationFrame(function(){
+      var pad = 1; // field already has gap
+      var availW = stage.clientWidth - (window.innerWidth<=640?28:2*(0.04*window.innerWidth));
+      var availH = stage.clientHeight - (2*0.12*window.innerHeight);
+      var needW = field.scrollWidth, needH = field.scrollHeight;
+      if(needW<=0||needH<=0) return;
+      var k = Math.min(1, availW/needW, availH/needH);
+      field.style.transform = 'scale('+ (k*pad) +')';
+    });
+  }
+
+  // ---------- setters ----------
+  function setMode(n){
+    if(n===S.mode) return;
+    if(S.pool.length < n){ flashMode(); return; }
+    S.mode=n; document.body.setAttribute('data-mode', n);
+    $('#m2').setAttribute('aria-pressed', n===2);
+    $('#m3').setAttribute('aria-pressed', n===3);
+    buildPiles(); newRound();
+  }
+  function flashMode(){
+    var b=$('#m3'); b.style.transition='color .1s';
+    setHint('Add at least three images for a triptych');
+    setTimeout(function(){ setHint(''); },1800);
+  }
+  function setGround(g){
+    S.ground=g; document.body.setAttribute('data-ground',g);
+    document.querySelectorAll('.sw[data-ground]').forEach(function(b){
+      b.setAttribute('aria-pressed', b.getAttribute('data-ground')===g);
+    });
+  }
+  function setMat(m){
+    S.mat=m; document.body.setAttribute('data-mat',m);
+    document.querySelectorAll('.sw[data-mat]').forEach(function(b){
+      b.setAttribute('aria-pressed', b.getAttribute('data-mat')===m);
+    });
+    fit();
+  }
+
+  // ---------- images ----------
+  var MAX_EDGE = 1600;   // cap the long edge on import; keep small originals as-is
+  var HEIC_MSG = "This browser can't read HEIC files, the format iPhones use by default. Set Camera > Formats to Most Compatible, or convert to JPEG, then choose again.";
+
+  // return a display-ready copy; only re-encode when the image is actually large
+  function processImage(dataURL, im){
+    var w=im.naturalWidth, h=im.naturalHeight, ar=(w/h)||0.75;
+    if(Math.max(w,h) <= MAX_EDGE) return { src:dataURL, ar:ar };
+    var s=MAX_EDGE/Math.max(w,h);
+    var dw=Math.max(1,Math.round(w*s)), dh=Math.max(1,Math.round(h*s));
+    var cv=document.createElement('canvas'); cv.width=dw; cv.height=dh;
+    cv.getContext('2d').drawImage(im,0,0,dw,dh);
+    var out; try{ out=cv.toDataURL('image/jpeg',0.85); }catch(e){ out=dataURL; }
+    return { src:out, ar:ar };
+  }
+
+  function showStartError(msg){
+    var e=$('#startErr'); e.textContent=msg; e.hidden=false;
+    $('#startOverlay').classList.remove('hidden');
+    $('#aboutOverlay').classList.add('hidden');
+  }
+
+  function loadFiles(fileList){
+    var all = Array.prototype.slice.call(fileList);
+    if(!all.length) return;
+    var heicRe = /\.(heic|heif)$/i;
+    var isHeic = function(f){ return heicRe.test(f.name) || /heic|heif/i.test(f.type); };
+    var heic  = all.filter(isHeic);
+    // don't trust f.type; take anything that isn't clearly HEIC and let decoding decide
+    var files = all.filter(function(f){ return !isHeic(f); }).slice(0,30);
+
+    if(!files.length){
+      showStartError(heic.length ? HEIC_MSG : "Those files couldn't be read as images. JPEG or PNG work best.");
+      return;
+    }
+
+    var loaded=[], done=0, failed=0, total=files.length;
+    files.forEach(function(f,idx){
+      var fr=new FileReader();
+      fr.onload=function(){
+        var im=new Image();
+        im.onload=function(){ var d=processImage(fr.result, im); d.id='u'+idx; loaded[idx]=d; tally(); };
+        im.onerror=function(){ failed++; tally(); };
+        im.src=fr.result;
+      };
+      fr.onerror=function(){ failed++; tally(); };
+      fr.readAsDataURL(f);
+    });
+
+    function tally(){
+      if(++done < total) return;
+      var pool = loaded.filter(Boolean);
+      if(pool.length >= 2){ startWith(pool); return; }
+      if(heic.length && pool.length < 2){
+        showStartError(HEIC_MSG);
+      } else if(failed > 0){
+        showStartError("Opened "+pool.length+" of "+total+". The rest couldn't be read as images; JPEG or PNG work best.");
+      } else {
+        showStartError("Choose at least two images. A diptych needs two, a triptych needs three.");
+      }
+    }
+  }
+
+  function startWith(pool){
+    if(pool.length<2){ return; }
+    S.pool=pool;
+    $('#m3').disabled = pool.length<3;
+    if(S.mode>pool.length) setMode(2);
+    S.kept=[]; renderKept();
+    buildPiles(); newRound();
+    var e=$('#startErr'); if(e) e.hidden=true;
+    $('#startOverlay').classList.add('hidden');
+    $('#aboutOverlay').classList.add('hidden');
+  }
+
+  // ---------- wiring ----------
+  $('#chooseBtn').addEventListener('click', function(){ $('#fileInput').click(); });
+  $('#fileInput').addEventListener('change', function(e){ loadFiles(e.target.files); });
+  $('#fileInput2').addEventListener('change', function(e){ loadFiles(e.target.files); });
+
+  $('#m2').addEventListener('click', function(){ setMode(2); });
+  $('#m3').addEventListener('click', function(){ setMode(3); });
+  $('#swapBtn').addEventListener('click', swap);
+  $('#keepBtn').addEventListener('click', keep);
+  $('#dealBtn').addEventListener('click', dealAgain);
+  $('#downloadBtn').addEventListener('click', exportPNG);
+
+  document.querySelectorAll('.sw[data-ground]').forEach(function(b){
+    b.addEventListener('click', function(){ setGround(b.getAttribute('data-ground')); });
+  });
+  document.querySelectorAll('.sw[data-mat]').forEach(function(b){
+    b.addEventListener('click', function(){ setMat(b.getAttribute('data-mat')); });
+  });
+  $('#matRange').addEventListener('input', function(e){
+    S.matW=+e.target.value; document.documentElement.style.setProperty('--mat', S.matW+'px'); fit();
+  });
+  $('#gapRange').addEventListener('input', function(e){
+    S.gap=+e.target.value; document.documentElement.style.setProperty('--gap', S.gap+'px'); fit();
+  });
+
+  $('#aboutBtn').addEventListener('click', function(){ $('#aboutOverlay').classList.remove('hidden'); });
+  $('#aboutClose').addEventListener('click', function(){ $('#aboutOverlay').classList.add('hidden'); });
+  $('#resetBtn').addEventListener('click', function(){ $('#fileInput2').click(); });
+  $('#newSetBtn').addEventListener('click', function(){ $('#fileInput2').click(); });
+  $('#keptToggle').addEventListener('click', openKept);
+  $('#keptClose').addEventListener('click', closeKept);
+  $('#keptScrim').addEventListener('click', closeKept);
+
+  window.addEventListener('resize', fit);
+})();
+</script>
+</body>
+</html>
